@@ -401,7 +401,7 @@ async def _(IN_BROWSER, api_key, ex, explain_btn, explanations, mo, rxn, t):
             try:
                 with mo.status.spinner(title='Asking Claude...'):
                     _text, _model = await ask_text_async(_prompt, api_key.value.strip(), _fetch_x,
-                                                         system='You are a careful computational chemist. Answer in under 90 words.', max_tokens=1500)
+                                                         system='You are a careful computational chemist. Answer in under 90 words.')
                 _out = mo.callout(mo.md(f"**Claude's explanation** ({_model}, from the facts above):\n\n{_text.strip()}"), kind='info')
             except Exception as _e:
                 import html as _hx
@@ -719,6 +719,8 @@ def _(IN_BROWSER, api_key, mo, plan_ev, plan_now, plan_rows):
                                            'What changes if I can afford 10 DFT runs?',
                                            'How do you know the most disputed reactions are the right ones to check?',
                                            'What can this plan not tell me?']), _rules]
+        if api_key.value.strip():                  # a mistyped key must be easy to correct
+            _body.append(mo.accordion({'Change your API key': mo.vstack([api_key, _note])}))
     else:
         _body = [mo.md('Ask questions about this plan in your own words. Claude calls the planning rule and explains the '
                        'result; it does not make the plan. The chat starts again when you change the batch or the budget.'),

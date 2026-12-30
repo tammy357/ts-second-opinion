@@ -25,7 +25,7 @@ with an async sender, which is how the in-browser app calls it with pyodide's fe
 import json
 import re
 
-from .llm import API_MODEL, API_URL, request_headers
+from .llm import API_MODEL, API_URL, MAX_TOKENS, reply_text, request_headers
 
 MAX_STEPS = 8
 SYSTEM = (
@@ -152,7 +152,7 @@ def new_conversation(question, history=None):
     return {'messages': msgs, 'steps': [], 'answer': None, 'model': None, 'stopped': None}
 
 
-def request(conv, tools, model=None, max_tokens=1500):
+def request(conv, tools, model=None, max_tokens=MAX_TOKENS):
     """The JSON body of the next Messages API call."""
     return {'model': model or API_MODEL, 'max_tokens': max_tokens, 'system': SYSTEM,
             'tools': [schema for schema, _ in tools.values()], 'messages': conv['messages']}
@@ -167,8 +167,11 @@ def absorb(conv, reply, tools):
     conv['messages'].append({'role': 'assistant', 'content': content})
     calls = [b for b in content if b.get('type') == 'tool_use']
     if reply.get('stop_reason') != 'tool_use' or not calls:
-        conv['answer'] = ''.join(b.get('text', '') for b in content if b.get('type') == 'text').strip()
-        conv['stopped'] = reply.get('stop_reason')
+        conv['answer'], conv['stopped'] = reply_text(content).strip(), reply.get('stop_reason')
+        if conv['stopped'] == 'max_tokens':              # never pass off half an answer, or a blank one, as an answer
+            conv['answer'] = (conv['answer'] + '\n\n(This answer was cut short.)').strip()
+        elif not conv['answer']:
+            conv['answer'] = 'Claude sent back no answer. Try asking again; the plan itself does not need Claude.'
         return True
     results = []
     for b in calls:
@@ -297,7 +300,7 @@ async def run_async(question, send, tools=None, history=None, model=None, max_st
     return finish(conv)
 
 
-def http_sender(key, timeout=120):
+def http_sender(key, timeout=300):
     """send() for run(): posts to the Anthropic API with your key, using only the standard library."""
     import urllib.error, urllib.request
 
@@ -311,6 +314,8 @@ def http_sender(key, timeout=120):
                 return json.loads(e.read().decode())
             except Exception:
                 raise RuntimeError(f'the Anthropic API returned HTTP {e.code}') from None
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise RuntimeError(f'could not reach the Anthropic API ({getattr(e, "reason", e)})') from None
     return send
 
 

@@ -20,14 +20,20 @@
   `multiplicity` columns.
 - **A planning agent.** `tsso agent "<question>"` and a chat in the app let you ask for a plan in your own words (your
   own Anthropic API key). Claude can only call the planning rule, is not sent coordinates or SMILES, and points at
-  tool results instead of typing numbers; any number it types itself is listed under the answer. Not yet tried with
-  a live model.
+  tool results instead of typing numbers; any number it types itself is listed under the answer. Tested on the
+  command line, in the app and on the planner page against a stand-in for the Claude API; no run with a live model has
+  been recorded yet.
 - **A planner page for the showcase site** (`docs/planner/`, built by `scripts/build_planner.py`): one small HTML file
   with the planning rule in JavaScript, so it opens at once on a phone. Every reaction in the batch is drawn as a mark,
   with sliders for the budget and the audit, a switch that shows which guesses were really wrong, a place to mark runs
   right or wrong, ready answers to common questions, and the chat with Claude. A test keeps its rule equal to the
   Python one.
 - RESULTS.md lists what the plan does not do and what is and is not new compared with published work.
+- **Works with current Claude models.** Replies can now start with a thinking block, and thinking counts towards the
+  token limit: rule writing with an API key read the wrong block and failed, and the small limits could cut an answer
+  short. Text is now picked by type, the limit is 8,000 tokens, and an answer that is cut short or empty says so. The
+  default model is Claude Sonnet 5.6 (set `TSSO_MODEL` for another).
+- `tsso agent` explains a failed call in one line, and the app lets you correct a mistyped API key.
 
 ## 0.3.0 (2026-11-19)
 

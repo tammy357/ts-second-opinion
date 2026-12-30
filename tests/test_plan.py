@@ -257,6 +257,48 @@ def test_agent_survives_bad_tool_calls_and_stops():
         assert 'invalid x-api-key' in str(e)
 
 
+def test_agent_handles_replies_that_start_with_thinking():
+    """Current models put thinking blocks first; they must go back unchanged and never end up in the answer."""
+    think = {'type': 'thinking', 'thinking': '', 'signature': 'sig'}
+    send, sent = fake_api([[think, use('plan_dft_budget', {'budget': 5, 'sample': 40, 'seed': 1})],
+                           [think, {'type': 'text', 'text': '{{1:counts.trust}} are trusted.'}]])
+    out = agent.run('40 reactions, 5 runs', send)
+    assert sent[1]['messages'][1]['content'][0] == think
+    assert out['answer'] == f"{service.plan_dft_budget(5, sample=40, seed=1)['counts']['trust']} are trusted."
+    assert sent[0]['max_tokens'] >= 4000 and 'thinking' not in sent[0]             # room to think; no setting it may refuse
+    cut = agent.run('x', lambda body: {'content': [think, {'type': 'text', 'text': 'Run'}], 'stop_reason': 'max_tokens'})
+    assert cut['answer'].endswith('(This answer was cut short.)') and cut['stopped'] == 'max_tokens'
+    assert agent.run('x', lambda body: {'content': [think], 'stop_reason': 'end_turn'})['answer'].startswith('Claude sent back no answer')
+
+
+def test_rule_writing_reads_the_text_block_not_the_first_block(monkeypatch):
+    import sys
+    from types import SimpleNamespace as NS
+    from tsso import llm
+    reply = NS(stop_reason='end_turn', content=[NS(type='thinking', thinking='', signature='s'),
+                                                NS(type='text', text='```python\ndef check(rxn, xyz):\n    return True, ""\n```')])
+    client = NS(messages=NS(create=lambda **k: reply))
+    monkeypatch.setitem(sys.modules, 'anthropic', NS(Anthropic=lambda: client))
+    assert llm.ask('p', backend='api')[0].startswith('def check(rxn, xyz):')
+    reply.stop_reason = 'max_tokens'
+    try:
+        llm.ask('p', backend='api')
+        assert False
+    except RuntimeError as e:
+        assert 'cut short' in str(e)
+
+
+def test_agent_command_explains_a_failed_call(monkeypatch):
+    from tsso import cli
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'x')
+    monkeypatch.setattr(agent, 'http_sender', lambda key: lambda body: {'type': 'error', 'error': {'message': 'invalid x-api-key'}})
+    try:
+        cli.main(['agent', 'plan it'])
+        assert False
+    except SystemExit as e:
+        assert 'invalid x-api-key' in str(e) and 'tsso plan' in str(e)
+
+
 def test_agent_async_and_custom_tools():
     tools = {'echo': ({'name': 'echo', 'description': 'd', 'input_schema': {'type': 'object', 'properties': {}}},
                       lambda: {'value': 0.117, 'xyz': 'C 0 0 0'})}

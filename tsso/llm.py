@@ -9,7 +9,8 @@ import os, re, shutil, subprocess
 from pathlib import Path
 
 CHECK_DIR = Path(__file__).resolve().parent / 'checks'
-API_MODEL = os.environ.get('TSSO_MODEL', 'claude-sonnet-5-5')
+API_MODEL = os.environ.get('TSSO_MODEL', 'claude-sonnet-5-6')
+MAX_TOKENS = 8000     # current Claude models think before they answer, and the thinking counts towards this limit
 CLI_MODEL = os.environ.get('TSSO_CLAUDE_MODEL')          # e.g. "sonnet"; default = CLI default
 
 SYSTEM = """You write small, careful Python validators for chemistry. Reply with exactly one ```python code block and nothing else."""
@@ -80,6 +81,13 @@ def extract_code(text):
     return (m.group(1) if m else text).strip() + '\n'
 
 
+def reply_text(content):
+    """The text of a Messages API reply. A reply can start with thinking blocks, so blocks are picked by type, never
+    by position. Works with the SDK's objects and with plain JSON."""
+    get = lambda b, k: b.get(k) if isinstance(b, dict) else getattr(b, k, None)
+    return ''.join(get(b, 'text') or '' for b in content if get(b, 'type') == 'text')
+
+
 def available_backends():
     out = []
     if os.environ.get('ANTHROPIC_API_KEY'):
@@ -101,9 +109,11 @@ def ask(prompt, backend='auto', timeout=240):
     if backend == 'api':
         import anthropic
         client = anthropic.Anthropic()
-        msg = client.messages.create(model=API_MODEL, max_tokens=2000, system=SYSTEM,
+        msg = client.messages.create(model=API_MODEL, max_tokens=MAX_TOKENS, system=SYSTEM,
                                      messages=[{'role': 'user', 'content': prompt}])
-        return extract_code(msg.content[0].text), 'api', API_MODEL
+        if msg.stop_reason == 'max_tokens':              # half a function must not reach the gate
+            raise RuntimeError('the reply was cut short before the code was finished; try again')
+        return extract_code(reply_text(msg.content)), 'api', API_MODEL
     if backend == 'claude':
         cmd = ['claude', '-p'] + (['--model', CLI_MODEL] if CLI_MODEL else [])
         res = subprocess.run(cmd, input=SYSTEM + '\n\n' + prompt, capture_output=True, text=True, timeout=timeout)
@@ -119,7 +129,7 @@ API_URL = 'https://api.anthropic.com/v1/messages'
 
 
 def request_body(prompt, model=None):
-    return {'model': model or API_MODEL, 'max_tokens': 2000, 'system': SYSTEM, 'messages': [{'role': 'user', 'content': prompt}]}
+    return {'model': model or API_MODEL, 'max_tokens': MAX_TOKENS, 'system': SYSTEM, 'messages': [{'role': 'user', 'content': prompt}]}
 
 
 def request_headers(key):
@@ -128,7 +138,7 @@ def request_headers(key):
             'anthropic-dangerous-direct-browser-access': 'true'}
 
 
-async def ask_text_async(prompt, key, fetch, model=None, system=SYSTEM, max_tokens=2000):
+async def ask_text_async(prompt, key, fetch, model=None, system=SYSTEM, max_tokens=MAX_TOKENS):
     """Ask Claude over plain HTTPS with the caller's own API key (for the in-browser app, where fetch is
     pyodide.http.pyfetch). Returns (text, model_label)."""
     import json
@@ -139,7 +149,7 @@ async def ask_text_async(prompt, key, fetch, model=None, system=SYSTEM, max_toke
     if not resp.ok:
         msg = (data.get('error') or {}).get('message', str(data)[:200])
         raise RuntimeError(f'the Anthropic API said: {msg}')
-    text = ''.join(b.get('text', '') for b in data.get('content', []))
+    text = reply_text(data.get('content', []))
     if data.get('stop_reason') == 'max_tokens':
         text += ' …(cut short)'
     return text, data.get('model', model or API_MODEL)

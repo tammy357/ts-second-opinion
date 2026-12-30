@@ -255,19 +255,21 @@ def main(argv=None):
                           f"{', '.join(res[end]['bonds_that_differ'])}")
     elif a.cmd == 'agent':
         import os
-        from .agent import run, http_sender
+        from .agent import run, http_sender, describe_numbers
         key = os.environ.get('ANTHROPIC_API_KEY')
         if not key:
             ap.error('tsso agent needs ANTHROPIC_API_KEY; `tsso plan` gives the same plan without a language model')
-        out = run(a.question, http_sender(key))
+        try:
+            out = run(a.question, http_sender(key))
+        except RuntimeError as e:
+            raise SystemExit(f'Could not ask Claude: {e}. `tsso plan` gives the same plan without it.')
         if a.json:
             _print(out, True)
         else:
             for st in out['steps']:
                 print(f"  [tool] {st['tool']}({json.dumps(st['input'])})")
             print(out['answer'])
-            if out['numbers_not_from_tools']:
-                print('  numbers not found in any tool result (check them): ' + ', '.join(out['numbers_not_from_tools']))
+            print('  ' + describe_numbers(out))
     elif a.cmd == 'evaluate':
         res = service.evaluate_files(a.predictions, a.references, a.reactions, a.order, a.threshold)
         if a.json or 'error' in res:

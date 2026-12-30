@@ -223,7 +223,7 @@ footer { color: var(--ink2); font-size: 13.5px; }
 <script>
 (function () {
 'use strict';
-const DATA = /*__DATA__*/null, EV = /*__EVIDENCE__*/null, SYSTEM = /*__SYSTEM__*/'', MODEL = /*__MODEL__*/'';
+const DATA = /*__DATA__*/null, EV = /*__EVIDENCE__*/null, SYSTEM = /*__SYSTEM__*/'', MODEL = /*__MODEL__*/'', MAX_TOKENS = /*__MAX_TOKENS__*/0;
 const P = self.Planner, $ = id => document.getElementById(id);
 const VERD = ['green', 'amber', 'red'];
 const ALL = DATA.map(r => ({id: String(r[0]), verdict: VERD[r[1]], disagreement_A: r[2], endpoint_distance_A: r[3], mirror_repaired: !!r[4], rules_broken: r[7] || ''}));
@@ -399,13 +399,16 @@ async function askClaude(q) {
     for (let step = 0; step < 8 && answer === null; step++) {
       const resp = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST',
         headers: {'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true'},
-        body: JSON.stringify({model: MODEL, max_tokens: 1500, system: SYSTEM, tools: TOOLS, messages})});
+        body: JSON.stringify({model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, tools: TOOLS, messages})});
       const reply = await resp.json();
       if (!reply.content) throw new Error((reply.error && reply.error.message) || 'the Anthropic API returned no answer');
       model = reply.model || model;
       messages.push({role: 'assistant', content: reply.content});
       const uses = reply.content.filter(b => b.type === 'tool_use');
-      if (reply.stop_reason !== 'tool_use' || !uses.length) { answer = reply.content.filter(b => b.type === 'text').map(b => b.text).join('').trim(); break; }
+      if (reply.stop_reason !== 'tool_use' || !uses.length) { answer = reply.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
+        if (reply.stop_reason === 'max_tokens') answer = (answer + '\n\n(This answer was cut short.)').trim();
+        else if (!answer) answer = 'Claude sent back no answer. Try asking again; the plan itself does not need Claude.';
+        break; }
       messages.push({role: 'user', content: uses.map(b => { let out; try { out = callTool(b.name, b.input || {}); } catch (e) { out = {error: String(e.message || e)}; }
         outputs.push(out); calls.push(`${b.name}(${Object.entries(b.input || {}).map(([k, v]) => k + '=' + v).join(', ')})`);
         return {type: 'tool_result', tool_use_id: b.id, content: JSON.stringify({call: outputs.length, result: out}), is_error: !!out.error}; })});

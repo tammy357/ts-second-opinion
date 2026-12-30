@@ -19,7 +19,7 @@ EVIDENCE_KEYS = ('question', 'wrong_means', 'A_eight_seed_models_geometry', 'B_b
 
 def page():
     from tsso.agent import SYSTEM
-    from tsso.llm import API_MODEL
+    from tsso.llm import API_MODEL, MAX_TOKENS
     demo = json.load(open(ROOT / 'results' / 'plan_demo.json'))['reactions']
     code = {'green': 0, 'amber': 1, 'red': 2}
     data = [[r['id'], code[r['verdict']], r['disagreement_A'], r['endpoint_distance_A'], int(r['mirror_repaired']),
@@ -30,7 +30,8 @@ def page():
     html = (SRC / 'template.html').read_text()
     for mark, value in (('/*__PLANNER_JS__*/', (SRC / 'planner.js').read_text().replace('</', '<\\/')),
                         ('/*__DATA__*/null', inline(data)), ('/*__EVIDENCE__*/null', inline(ev)),
-                        ("/*__SYSTEM__*/''", inline(SYSTEM)), ("/*__MODEL__*/''", inline(API_MODEL))):
+                        ("/*__SYSTEM__*/''", inline(SYSTEM)), ("/*__MODEL__*/''", inline(API_MODEL)),
+                        ('/*__MAX_TOKENS__*/0', inline(MAX_TOKENS))):
         if html.count(mark) != 1:
             raise SystemExit(f'the template should contain {mark} exactly once')
         html = html.replace(mark, value)
