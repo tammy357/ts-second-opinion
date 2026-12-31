@@ -1,0 +1,37 @@
+[
+ {
+  "name": "plan_dft_budget",
+  "description": "Plan where the DFT runs go for the reactions in front of the person. A fixed rule: re-generate what breaks a rule, run DFT on the most disputed (goal find_errors) or the least disputed \"check with DFT\" reactions (goal finish_ts), hold the other \"check with DFT\" reactions, trust the rest. audit: runs for random audits of trusted reactions.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "budget": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "goal": {
+     "type": "string",
+     "enum": [
+      "find_errors",
+      "finish_ts"
+     ]
+    },
+    "audit": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "required": [
+    "budget"
+   ]
+  }
+ },
+ {
+  "name": "plan_evidence",
+  "description": "How the planning rule did against reference TSs on the RDB7 benchmark (GoFlow guesses), with the limits of that test. Benchmark results, not predictions.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  }
+ }
+]

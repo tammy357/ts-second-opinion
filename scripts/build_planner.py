@@ -17,6 +17,22 @@ EVIDENCE_KEYS = ('question', 'wrong_means', 'A_eight_seed_models_geometry', 'B_b
                  'J_reaction_path_check_on_stand_ins', 'limits')
 
 
+def tools():
+    return json.loads((SRC / 'tools.json').read_text())
+
+
+def demo_url():
+    """Address of the shared demo relay (demo-relay/README.md). An empty file switches the shared demo off."""
+    return (SRC / 'demo_url.txt').read_text().strip()
+
+
+def pinned():
+    """What the demo relay always sends, so that visitors cannot change the model, the rules or the tools."""
+    from tsso.agent import SYSTEM
+    from tsso.llm import API_MODEL
+    return json.dumps({'model': API_MODEL, 'system': SYSTEM, 'tools': tools()}, indent=1, ensure_ascii=False) + '\n'
+
+
 def page():
     from tsso.agent import SYSTEM
     from tsso.llm import API_MODEL, MAX_TOKENS
@@ -31,7 +47,8 @@ def page():
     for mark, value in (('/*__PLANNER_JS__*/', (SRC / 'planner.js').read_text().replace('</', '<\\/')),
                         ('/*__DATA__*/null', inline(data)), ('/*__EVIDENCE__*/null', inline(ev)),
                         ("/*__SYSTEM__*/''", inline(SYSTEM)), ("/*__MODEL__*/''", inline(API_MODEL)),
-                        ('/*__MAX_TOKENS__*/0', inline(MAX_TOKENS))):
+                        ('/*__MAX_TOKENS__*/0', inline(MAX_TOKENS)),
+                        ('/*__TOOLS__*/[]', inline(tools())), ("/*__DEMO_URL__*/''", inline(demo_url()))):
         if html.count(mark) != 1:
             raise SystemExit(f'the template should contain {mark} exactly once')
         html = html.replace(mark, value)
@@ -42,6 +59,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     html = page()
     (OUT / 'index.html').write_text(html)
+    (ROOT / 'demo-relay' / 'src' / 'pinned.json').write_text(pinned())
     print(f'wrote {(OUT / "index.html").relative_to(ROOT)}: {len(html) / 1e3:.0f} kB')
 
 

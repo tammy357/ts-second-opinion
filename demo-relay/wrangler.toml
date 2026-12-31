@@ -1,0 +1,20 @@
+name = "tsso-demo"
+main = "src/worker.js"
+compatibility_date = "2026-06-01"
+workers_dev = true
+
+[vars]
+DEMO_ON = "yes"                 # "no" switches the shared demo off
+LAST_DAY = "2027-01-31"         # it stops by itself after this day (UTC)
+CALLS_PER_VISITOR = "15"        # a day; one question usually takes 2 calls
+CALLS_PER_DAY = "150"           # for everyone together
+MAX_TOKENS = "4000"
+ALLOWED_ORIGIN = "https://tammy357.github.io"
+
+[[durable_objects.bindings]]
+name = "COUNTER"
+class_name = "Counter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Counter"]

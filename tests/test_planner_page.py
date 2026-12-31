@@ -74,3 +74,15 @@ def test_the_built_page_is_current_and_self_contained():
     assert '[C:1]' not in built and 'recommended_ts_xyz' not in built                     # no structures in the page
     from tsso.agent import SYSTEM
     assert json.dumps(SYSTEM)[1:40] in built                                              # the same instructions as tsso agent
+
+
+def test_the_shared_demo_never_carries_a_key_and_sends_the_same_rules():
+    import re, sys
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import build_planner
+    relay = ROOT / 'demo-relay'
+    assert (relay / 'src' / 'pinned.json').read_text() == build_planner.pinned(), 'run python scripts/build_planner.py'
+    for f in (relay / 'src' / 'worker.js', relay / 'wrangler.toml', relay / 'src' / 'pinned.json', ROOT / 'docs' / 'planner' / 'index.html'):
+        assert not re.search(r'sk-ant-[A-Za-z0-9]', f.read_text()), f'{f.name} must not contain an API key'
+    url = build_planner.demo_url()
+    assert url == '' or url.startswith('https://')

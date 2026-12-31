@@ -182,7 +182,7 @@ footer { color: var(--ink2); font-size: 13.5px; }
   <div class="pills" id="chips"></div>
   <div class="talk" id="talk" aria-live="polite"></div>
   <details id="claude">
-    <summary>Ask Claude in your own words (needs your own Anthropic API key)</summary>
+    <summary id="claude-title">Ask Claude in your own words (needs your own Anthropic API key)</summary>
     <div style="display:flex;flex-direction:column;gap:10px">
       <input type="password" id="key" placeholder="sk-ant-…" autocomplete="off" aria-label="Your Anthropic API key">
       <form class="ask" id="ask-form"><input type="text" id="ask" placeholder="For example: what changes if I can afford 10 runs?" aria-label="Your question">
@@ -191,7 +191,7 @@ footer { color: var(--ink2); font-size: 13.5px; }
         <li>Claude cannot choose the reactions. It can only call the same fixed rule you see above, for this batch, and read the benchmark results.</li>
         <li>It is sent ids, verdicts and disagreement values. It is never sent structures, and never the reference answers.</li>
         <li>It is told to point at tool results instead of typing numbers; this page copies the values in and lists any number Claude typed itself.</li>
-        <li>Your key stays in this tab and is sent only to api.anthropic.com. Claude can be wrong; the plan above is the record.</li>
+        <li id="key-note">Your key stays in this tab and is sent only to api.anthropic.com. Claude can be wrong; the plan above is the record.</li>
       </ul>
     </div>
   </details>
@@ -223,7 +223,8 @@ footer { color: var(--ink2); font-size: 13.5px; }
 <script>
 (function () {
 'use strict';
-const DATA = /*__DATA__*/null, EV = /*__EVIDENCE__*/null, SYSTEM = /*__SYSTEM__*/'', MODEL = /*__MODEL__*/'', MAX_TOKENS = /*__MAX_TOKENS__*/0;
+const DATA = /*__DATA__*/null, EV = /*__EVIDENCE__*/null, SYSTEM = /*__SYSTEM__*/'', MODEL = /*__MODEL__*/'', MAX_TOKENS = /*__MAX_TOKENS__*/0,
+  DEMO_URL = /*__DEMO_URL__*/'';
 const P = self.Planner, $ = id => document.getElementById(id);
 const VERD = ['green', 'amber', 'red'];
 const ALL = DATA.map(r => ({id: String(r[0]), verdict: VERD[r[1]], disagreement_A: r[2], endpoint_distance_A: r[3], mirror_repaired: !!r[4], rules_broken: r[7] || ''}));
@@ -374,10 +375,7 @@ function chips() {
 function say(who, html, cls) { const d = document.createElement('div'); d.className = 'msg ' + (cls || ''); d.innerHTML = `<div class="who">${who}</div>${html}`; $('talk').appendChild(d); d.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return d; }
 
 // ---- Claude, with tools (the same loop as tsso/agent.py)
-const TOOLS = [
-  {name: 'plan_dft_budget', description: 'Plan where the DFT runs go for the reactions in front of the person. A fixed rule: re-generate what breaks a rule, run DFT on the most disputed (goal find_errors) or the least disputed "check with DFT" reactions (goal finish_ts), hold the other "check with DFT" reactions, trust the rest. audit: runs for random audits of trusted reactions.',
-   input_schema: {type: 'object', properties: {budget: {type: 'integer', minimum: 0}, goal: {type: 'string', enum: ['find_errors', 'finish_ts']}, audit: {type: 'integer', minimum: 0}}, required: ['budget']}},
-  {name: 'plan_evidence', description: 'How the planning rule did against reference TSs on the RDB7 benchmark (GoFlow guesses), with the limits of that test. Benchmark results, not predictions.', input_schema: {type: 'object', properties: {}}}];
+const TOOLS = /*__TOOLS__*/[];
 function callTool(name, a) {
   if (name === 'plan_dft_budget') {
     const p = P.plan(S.rows, a.budget, {goal: a.goal || 'find_errors', audit: a.audit || 0, seed: S.draw});
@@ -387,19 +385,26 @@ function callTool(name, a) {
   if (name === 'plan_evidence') return EV;
   return {error: 'there is no tool called ' + name};
 }
+if (DEMO_URL) {
+  $('claude-title').textContent = 'Ask Claude in your own words (a few free questions a day)';
+  $('key').placeholder = 'Optional: your own Anthropic API key'; $('key').setAttribute('aria-label', 'Your own Anthropic API key (optional)');
+  $('key-note').textContent = 'Without a key, your question and the plan go through a shared demo with a small daily limit, run by this project, so please leave out anything confidential. If you paste your own key, it stays in this tab and is sent only to api.anthropic.com. Claude can be wrong; the plan above is the record.';
+}
 let history = [];
 async function askClaude(q) {
   const key = $('key').value.trim();
-  if (!key) { say('This page', '<p class="err">Paste your Anthropic API key first (console.anthropic.com → API keys).</p>'); return; }
+  if (!key && !DEMO_URL) { say('This page', '<p class="err">Paste your Anthropic API key first (console.anthropic.com → API keys).</p>'); return; }
   say('You', `<p>${esc(q)}</p>`, 'q');
   const box = say('Claude', '<p class="muted">Thinking…</p>');
   const messages = history.concat([{role: 'user', content: q}]), outputs = [], calls = [];
   try {
     let answer = null, model = MODEL;
     for (let step = 0; step < 8 && answer === null; step++) {
-      const resp = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST',
+      // without a key, the shared demo relay (demo-relay/) is asked; it holds its own key and fixes the model, rules and tools
+      const resp = key ? await fetch('https://api.anthropic.com/v1/messages', {method: 'POST',
         headers: {'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true'},
-        body: JSON.stringify({model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, tools: TOOLS, messages})});
+        body: JSON.stringify({model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, tools: TOOLS, messages})})
+        : await fetch(DEMO_URL, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({messages})});
       const reply = await resp.json();
       if (!reply.content) throw new Error((reply.error && reply.error.message) || 'the Anthropic API returned no answer');
       model = reply.model || model;
@@ -422,7 +427,7 @@ async function askClaude(q) {
     box.innerHTML = `<div class="who">Claude · ${esc(model)}</div>` + r.text.split(/\n{2,}/).map(t => `<p>${esc(t)}</p>`).join('') + `<div class="trace">${esc(trace)}</div>`;
     history = history.concat([{role: 'user', content: q}, {role: 'assistant', content: r.text}]);
   } catch (e) {
-    box.innerHTML = `<div class="who">Claude</div><p class="err">Could not ask Claude: ${esc(e.message || e)}. If this page is a preview inside another app, open it on the project site, where it can reach api.anthropic.com.</p>`;
+    box.innerHTML = `<div class="who">Claude</div><p class="err">Could not ask Claude: ${esc(e.message || e)}. ${key ? 'If this page is a preview inside another app, open it on the project site, where it can reach api.anthropic.com.' : ''}</p>`;
   }
 }
 
